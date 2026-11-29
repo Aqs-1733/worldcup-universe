@@ -27,6 +27,13 @@ $Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 Set-Location -LiteralPath $Root
 $RuntimeDir = Join-Path $Root 'storage\runtime'
 $LocalDbDir = Join-Path $Root 'storage\local-db'
+# MariaDB 不能在含中文等非 ASCII 字符的路径下运行：这时把项目专用数据库放到纯英文目录（按项目路径区分，互不影响）
+if ($Root -match '[^\x20-\x7E]') {
+  $tag = -join ([Security.Cryptography.SHA1]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($Root.ToLower())) | Select-Object -First 4 | ForEach-Object { $_.ToString('x2') })
+  $base = Join-Path $env:LOCALAPPDATA 'WorldCupUniverse'
+  if ($base -match '[^\x20-\x7E]') { $base = 'C:\WorldCupUniverse' }
+  $LocalDbDir = Join-Path $base "local-db-$tag"
+}
 $LogDir     = Join-Path $Root 'storage\logs'
 $PrivatePort = 3317
 
@@ -93,7 +100,7 @@ Write-Host '============================================================'
 Write-Host ' WorldCup Universe 本地一键部署（PHP + Yii2 + MariaDB）'
 Write-Host " 项目目录：$Root"
 Write-Host '============================================================'
-if ($Root -match '[^\x00-\x7F]') { Info '提示：项目路径含中文或特殊字符；如数据库启动失败，请把项目放到纯英文路径（例如 D:\worldcup-universe）。' }
+if ($Root -match '[^\x20-\x7E]') { Info "提示：项目路径含中文等字符，项目专用数据库改放在纯英文目录：$LocalDbDir" }
 
 # ---------------------------------------------------------------------------------------------------------------
 Step '1/7 检查 PHP（需要 8.1 及以上，扩展 pdo_mysql / mbstring / curl / fileinfo / openssl）'
@@ -201,7 +208,7 @@ foreach ($d in @('storage\runtime', 'storage\logs', 'storage\cache', 'storage\up
 }
 
 # ---------------------------------------------------------------------------------------------------------------
-Step "4/7 MariaDB（$(if ($Mode -eq 'private') { "项目专用实例，端口 $DbPortUse，数据在 storage\local-db" } else { "已有服务器 $($Cfg['DB_HOST']):$DbPortUse" })）"
+Step "4/7 MariaDB（$(if ($Mode -eq 'private') { "项目专用实例，端口 $DbPortUse，数据在 $LocalDbDir" } else { "已有服务器 $($Cfg['DB_HOST']):$DbPortUse" })）"
 $AdminUser = 'root'; $AdminPass = ''
 if ($Mode -eq 'private') {
   $bins = New-Object System.Collections.Generic.List[string]
@@ -247,7 +254,7 @@ if ($Mode -eq 'private') {
     while (-not (Test-Port $DbPortUse)) {
       if ((Get-Date) -gt $deadline -or -not (Get-Process -Id $dbPid -ErrorAction SilentlyContinue)) {
         $tail = if (Test-Path -LiteralPath (Join-Path $LocalDbDir 'mariadb-error.log')) { (Get-Content -LiteralPath (Join-Path $LocalDbDir 'mariadb-error.log') -Tail 8) -join "`n" } else { '' }
-        Fail "项目专用 MariaDB 没能在端口 $DbPortUse 启动。" "日志（storage\local-db\mariadb-error.log）：`n$tail"
+        Fail "项目专用 MariaDB 没能在端口 $DbPortUse 启动。" "日志（$LocalDbDir\mariadb-error.log）：`n$tail"
       }
       Start-Sleep -Milliseconds 300
     }
