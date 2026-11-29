@@ -59,9 +59,8 @@ $tags=$team['tags']??[];
   <aside class="team-progress" aria-label="团队交付进度">
    <div class="team-progress-head"><b><?= $done ?><i>/<?= count($deliverables) ?></i></b><span>截止 <?= e(str_replace('-','.',$team['deadline']??'')) ?></span></div>
    <div class="team-progress-bar"><i style="width:<?= count($deliverables)?round($done/count($deliverables)*100):0 ?>%"></i></div>
-   <ol><?php foreach($deliverables as $d): ?><li class="<?= $d['file']?'is-done':'' ?>"><span><?= e($d['title']) ?></span><?php if($d['file']): ?><a href="<?= e($d['file']['url']) ?>">下载 ↓</a><?php else: ?><em>待提交</em><?php endif ?></li><?php endforeach ?></ol>
-   <?php /* 完整提交包（源码 + 全部团队和个人作业）：服务器上有这个文件时才显示 */ $pkg=(string)($team['package']??''); $pkgPath=ROOT_PATH.'/public/release/'.$pkg; ?>
-   <?php if($pkg!=='' && is_file($pkgPath)): ?><a class="team-package" href="/release/<?= rawurlencode($pkg) ?>" download><b>下载完整提交包 ↓</b><small>源码与全部团队、个人作业 · <?= e($size((int)filesize($pkgPath))) ?></small></a><?php endif ?>
+   <?php /* 完整提交包（源码 + 全部团队和个人作业）：服务器上有这个文件时，作为最后一行显示（不计入上面的 7 项） */ $pkg=(string)($team['package']??''); $pkgPath=ROOT_PATH.'/public/release/'.$pkg; ?>
+   <ol><?php foreach($deliverables as $d): ?><li class="<?= $d['file']?'is-done':'' ?>"><span><?= e($d['title']) ?></span><?php if($d['file']): ?><a href="<?= e($d['file']['url']) ?>">下载 ↓</a><?php else: ?><em>待提交</em><?php endif ?></li><?php endforeach ?><?php if($pkg!=='' && is_file($pkgPath)): ?><li class="is-done"><span>完整提交包</span><a href="/release/<?= rawurlencode($pkg) ?>" download title="源码与全部团队、个人作业 · <?= e($size((int)filesize($pkgPath))) ?>">下载 ↓</a></li><?php endif ?></ol>
   </aside>
  </div>
 </section>
