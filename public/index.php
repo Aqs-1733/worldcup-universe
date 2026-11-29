@@ -6,7 +6,8 @@
 declare(strict_types=1);
 
 if (PHP_SAPI === 'cli-server') {
-    $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+    // 解码 %E8… 这类编码，文件名含中文的静态文件（如 /release/ 下的提交包）也能直接下载
+    $path = rawurldecode(parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/');
     $file = realpath(__DIR__ . $path);
     if ($path !== '/' && $file && is_file($file) && str_starts_with(str_replace('\\','/',$file),str_replace('\\','/',__DIR__).'/')) {
         return false;

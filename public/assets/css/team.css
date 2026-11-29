@@ -84,3 +84,9 @@ th .team-role{margin:0 0 0 8px;vertical-align:middle;font-size:11px;padding:2px 
 .team-person h4 span{font-size:11px;padding:3px 8px;border-radius:999px;background:#f1f4f7;color:#5d6d7e}
 .team-person .team-empty{margin:4px 0 0;padding:8px 12px;font-size:13px;text-align:left;min-height:0}
 .team-matrix tbody th .team-role{margin-left:6px}
+
+/* 交付进度下方：完整提交包下载按钮 */
+.team-package{display:block;margin-top:16px;padding:14px 16px;border-radius:14px;background:#152331;color:#fff;text-align:center;transition:background .25s}
+.team-package:hover{background:#b4293a}
+.team-package b{display:block;font-size:15px}
+.team-package small{display:block;margin-top:3px;font-size:12px;color:#c9d3dc}
