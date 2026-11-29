@@ -16,6 +16,9 @@ $deliverables=array_map(static function(array $d) use($teamFiles){
  return $d+['file'=>$hit];
 },$team['deliverables']??[]);
 $done=count(array_filter($deliverables,static fn($d)=>$d['file']));
+// 完整提交包（源码 + 全部团队和个人作业）：服务器上有这个文件时，作为清单第一行，并计入进度
+$pkg=(string)($team['package']??''); $pkgPath=ROOT_PATH.'/public/release/'.$pkg; $hasPkg=$pkg!=='' && is_file($pkgPath);
+$total=count($deliverables)+($hasPkg?1:0); if($hasPkg){$done++;}
 $size=static fn(int $b):string=>$b>=1048576?round($b/1048576,1).' MB':max(1,(int)round($b/1024)).' KB';
 $tags=$team['tags']??[];
 ?>
@@ -57,10 +60,9 @@ $tags=$team['tags']??[];
    <tbody><?php foreach($orderedMembers as $m): ?><tr><th scope="row"><?= e($m->name) ?><?php if($m->role_name==='队长'): ?><span class="team-role">队长</span><?php endif ?></th><td><?php $list=$duties[$m->student_no]??[]; ?><?= $list?e(implode('、',$list)):'<span class="team-muted">待补充</span>' ?></td><td class="team-mvc"><?php foreach($mvc[$m->student_no]??[] as $layer=>$path): ?><div><b><?= e($layer) ?></b><code><?= e($path) ?></code></div><?php endforeach ?></td></tr><?php endforeach ?></tbody>
   </table>
   <aside class="team-progress" aria-label="团队交付进度">
-   <div class="team-progress-head"><b><?= $done ?><i>/<?= count($deliverables) ?></i></b><span>截止 <?= e(str_replace('-','.',$team['deadline']??'')) ?></span></div>
-   <div class="team-progress-bar"><i style="width:<?= count($deliverables)?round($done/count($deliverables)*100):0 ?>%"></i></div>
-   <?php /* 完整提交包（源码 + 全部团队和个人作业）：服务器上有这个文件时，作为最后一行显示（不计入上面的 7 项） */ $pkg=(string)($team['package']??''); $pkgPath=ROOT_PATH.'/public/release/'.$pkg; ?>
-   <ol><?php foreach($deliverables as $d): ?><li class="<?= $d['file']?'is-done':'' ?>"><span><?= e($d['title']) ?></span><?php if($d['file']): ?><a href="<?= e($d['file']['url']) ?>">下载 ↓</a><?php else: ?><em>待提交</em><?php endif ?></li><?php endforeach ?><?php if($pkg!=='' && is_file($pkgPath)): ?><li class="is-done"><span>完整提交包</span><a href="/release/<?= rawurlencode($pkg) ?>" download title="源码与全部团队、个人作业 · <?= e($size((int)filesize($pkgPath))) ?>">下载 ↓</a></li><?php endif ?></ol>
+   <div class="team-progress-head"><b><?= $done ?><i>/<?= $total ?></i></b><span>截止 <?= e(str_replace('-','.',$team['deadline']??'')) ?></span></div>
+   <div class="team-progress-bar"><i style="width:<?= $total?round($done/$total*100):0 ?>%"></i></div>
+   <ol><?php if($hasPkg): ?><li class="is-done"><span>完整提交包（包括完整代码与文档）</span><a href="/release/<?= rawurlencode($pkg) ?>" download title="<?= e($size((int)filesize($pkgPath))) ?>">下载 ↓</a></li><?php endif ?><?php foreach($deliverables as $d): ?><li class="<?= $d['file']?'is-done':'' ?>"><span><?= e($d['title']) ?></span><?php if($d['file']): ?><a href="<?= e($d['file']['url']) ?>">下载 ↓</a><?php else: ?><em>待提交</em><?php endif ?></li><?php endforeach ?></ol>
   </aside>
  </div>
 </section>
