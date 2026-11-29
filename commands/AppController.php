@@ -32,6 +32,8 @@ final class AppController extends Controller
         if (Yii::$app->runAction('news/curate') !== 0) { return 1; }
         // 把随仓库提交到 data/team、data/personal 的作业文件登记到后台“课程交付”
         if ($this->actionCourseworkSync() !== 0) { return 1; }
+        // 新安装的网站补上成员头像和自我介绍（只填空字段）
+        if ($this->actionTeamProfiles() !== 0) { return 1; }
         $this->stdout("Schema and native Yii2 migrations installed; existing records preserved.\n");
         $result=$this->actionAdmin(); if($result===0) { $this->actionWelcome(); } return $result;
     }
@@ -40,6 +42,20 @@ final class AppController extends Controller
     {
         $r=\app\services\CourseworkLibrary::syncFolder();
         $this->stdout("PASS coursework sync: {$r['added']} added, {$r['removed']} removed.\n");
+        return 0;
+    }
+    /** php yii app/team-profiles：按 config/team-profiles.php 补上成员头像和自我介绍，已有内容不覆盖 */
+    public function actionTeamProfiles(): int
+    {
+        $profiles=require Yii::getAlias('@app/config/team-profiles.php'); $filled=0;
+        foreach ($profiles as $studentNo=>$profile) {
+            $member=\app\models\TeamMember::findOne(['student_no'=>(string)$studentNo]); if (!$member) { continue; }
+            foreach (['photo_url','self_introduction'] as $field) {
+                if (trim((string)$member->$field)==='' && !empty($profile[$field])) { $member->$field=$profile[$field]; $filled++; }
+            }
+            if ($member->getDirtyAttributes() && !$member->save(false,array_keys($member->getDirtyAttributes()))) { return 1; }
+        }
+        $this->stdout("PASS team profiles: $filled empty fields filled.\n");
         return 0;
     }
     public function actionAdmin(): int

@@ -22,11 +22,7 @@ final class LocalVideoLibrary
             $item=$this->normalize($entry);
             if ($item!==null) { $items[]=$item; $claimed[$item['file']]=true; }
         }
-        foreach (is_dir(self::DIR) ? scandir(self::DIR) : [] as $file) {
-            if (isset($claimed[$file]) || !in_array(strtolower(pathinfo($file,PATHINFO_EXTENSION)),self::EXT,true)) { continue; }
-            $item=$this->normalize(['slug'=>'file-'.substr(sha1($file),0,10),'title'=>str_replace(['_','-'],' ',pathinfo($file,PATHINFO_FILENAME)),'type'=>'moment','file'=>$file]);
-            if ($item!==null) { $items[]=$item; }
-        }
+        // 只列出 config/local-videos.php 中登记过（有标题、来源和授权）的文件；随手放进目录的其他视频不再自动出现
         foreach(\app\models\MediaAsset::find()->where(['status'=>'approved'])->andWhere(['like','path','/uploads/%',false])->andWhere(['<>','asset_key','home-hero-video'])->orderBy(['id'=>SORT_ASC])->all() as $asset) {
             if (!MediaUploadService::isVideo($asset->path)) { continue; }
             $item=$this->normalize(['slug'=>'asset-'.$asset->asset_key,'title'=>$asset->alt_text,'type'=>'moment','url'=>$asset->path,'credit'=>trim($asset->credit.' · '.$asset->license_name,' · '),'source_url'=>$asset->source_url]);

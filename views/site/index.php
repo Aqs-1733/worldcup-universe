@@ -51,7 +51,7 @@ $position=['GK'=>'守门员','DF'=>'后卫','MF'=>'中场','FW'=>'前锋'];
    </div>
    <div class="cine-final-score"><span><?= TeamUi::label($final->homeTeam) ?></span><b><?= (int)$final->home_score ?><i>:</i><?= (int)$final->away_score ?></b><span><?= TeamUi::label($final->awayTeam) ?></span></div>
    <p class="cine-final-meta">决赛 · <?= e(date('Y.m.d',strtotime($final->starts_at))) ?> · <?= e($final->venue?->name_cn?:($final->venue?->name_original?:'')) ?></p>
-   <div class="cine-actions"><a class="cine-btn cine-btn-gold" href="/watch?clip=final-highlights#cinema" data-magnetic>观看决赛集锦<span aria-hidden="true">▶</span></a><a class="cine-btn" href="/matches/<?= (int)$final->id ?>" data-magnetic>决赛档案<span aria-hidden="true">↗</span></a><a class="cine-btn" href="/worldcup#bracket-map" data-magnetic>回看淘汰赛之路<span aria-hidden="true">→</span></a></div>
+   <div class="cine-actions"><a class="cine-btn cine-btn-gold" href="/watch#cinema" data-magnetic>观看赛事影像<span aria-hidden="true">▶</span></a><a class="cine-btn" href="/matches/<?= (int)$final->id ?>" data-magnetic>决赛档案<span aria-hidden="true">↗</span></a><a class="cine-btn" href="/worldcup#bracket-map" data-magnetic>回看淘汰赛之路<span aria-hidden="true">→</span></a></div>
   </div><?php endif ?>
 
   <ol class="cine-chapters" aria-hidden="true"><li data-cine-chapter="1"><span>01</span></li><li data-cine-chapter="2"><span>02</span></li><li data-cine-chapter="3"><span>03</span></li><i class="cine-chapter-bar"><i data-cine-progress></i></i></ol>

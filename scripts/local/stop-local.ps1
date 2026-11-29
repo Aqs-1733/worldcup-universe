@@ -29,6 +29,7 @@ function Stop-Recorded([string]$pidFile, [string]$expect, [string]$label) {
 }
 Write-Host '==> 停止 WorldCup Universe 本地网站'
 Stop-Recorded (Join-Path $Runtime 'local-server.pid') 'php*' '网站（PHP 内置服务器）'
+Stop-Recorded (Join-Path $Runtime 'news-worker.pid') 'php*' '新闻同步进程'
 if (-not $KeepDb) {
   $dbPid = Join-Path $Runtime 'local-mariadb.pid'; $binFile = Join-Path $Runtime 'local-mariadb.bin'
   if (Test-Path -LiteralPath $dbPid) {

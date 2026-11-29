@@ -46,7 +46,11 @@ final class CatalogService
         if(empty($filters['q'])&&empty($filters['source'])) {
             // Interleave publishers by their own recency, instead of letting one feed fill every card.
             $rank=(new \yii\db\Query())->select(['id','source_rank'=>new Expression('ROW_NUMBER() OVER (PARTITION BY source_id ORDER BY published_at DESC,id DESC)')])->from('news_articles')->where(['status'=>'published'])->andWhere(['<>','source_name','赛事简报'])->andWhere(['or',['published_at'=>null],['<=','published_at',$now]]);
-            $q->leftJoin(['feed_rank'=>$rank],'feed_rank.id=news_articles.id')->andWhere(['or',['news_articles.published_at'=>null],['>=','news_articles.published_at',date('Y-m-d H:i:s',time()-30*86400)]])->orderBy(['feed_rank.source_rank'=>SORT_ASC,'news_articles.published_at'=>SORT_DESC,'news_articles.id'=>SORT_DESC]);
+            // 默认只看最近 30 天；新安装且还没联网同步时（只有初始数据里的旧新闻），就显示已有的最新新闻，避免列表为空
+            $since=date('Y-m-d H:i:s',time()-30*86400);
+            $hasRecent=NewsArticle::find()->where(['status'=>'published'])->andWhere(['<>','source_name','赛事简报'])->andWhere(['between','published_at',$since,$now])->exists();
+            if($hasRecent){$q->andWhere(['or',['news_articles.published_at'=>null],['>=','news_articles.published_at',$since]]);}
+            $q->leftJoin(['feed_rank'=>$rank],'feed_rank.id=news_articles.id')->orderBy(['feed_rank.source_rank'=>SORT_ASC,'news_articles.published_at'=>SORT_DESC,'news_articles.id'=>SORT_DESC]);
         }
         if (!empty($filters['q'])) { $q->andWhere(['or',['like','title_cn',mb_substr((string)$filters['q'],0,120)],['like','title_original',mb_substr((string)$filters['q'],0,120)]]); }
         if (!empty($filters['tag'])) { $q->joinWith('tags')->andWhere(['tags.slug'=>$filters['tag']])->distinct(); }

@@ -322,6 +322,18 @@ if (-not $running) {
   }
   Ok "PHP 内置服务器已启动（PID $webPid）"
 }
+# 新闻同步后台进程：启动后立即同步一次，之后每 10 分钟同步（与服务器上的 wcu-news-sync.timer 相同）；没有网络时网站显示已有新闻
+$NewsPid = Join-Path $RuntimeDir 'news-worker.pid'
+$newsRunning = $false
+if (Test-Path -LiteralPath $NewsPid) {
+  $old = Get-CimInstance Win32_Process -Filter "ProcessId = $([int](Get-Content -LiteralPath $NewsPid))" -ErrorAction SilentlyContinue
+  if ($old -and $old.CommandLine -like '*news/watch*') { $newsRunning = $true; Ok "新闻同步进程已在运行（PID $($old.ProcessId)），沿用" }
+}
+if (-not $newsRunning) {
+  $newsWorker = Start-Detached $PhpExe (@($PhpArgs) + @('yii', 'news/watch', '600')) $Root
+  Set-Content -LiteralPath $NewsPid -Value $newsWorker
+  Ok "新闻同步进程已启动（PID $newsWorker，每 10 分钟同步一次）"
+}
 # The site now answers on -Port: keep APP_URL in step (only for local loopback URLs, only after a successful start).
 if ($Cfg['APP_URL'] -match '^http://127\.0\.0\.1:(\d+)$' -and [int]$Matches[1] -ne $Port) { Set-EnvValues $EnvFile @{ APP_URL = "http://127.0.0.1:$Port" }; Info "APP_URL 已更新为 http://127.0.0.1:$Port" }
 

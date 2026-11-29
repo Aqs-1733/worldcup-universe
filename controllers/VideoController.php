@@ -12,11 +12,11 @@ final class VideoController extends BaseController
         $official=is_file(ROOT_PATH.'/config/cctv-videos.php') ? require ROOT_PATH.'/config/cctv-videos.php' : [];
         $library=(new \app\services\LocalVideoLibrary())->all();
         $clipSlug=(string)Yii::$app->request->get('clip',$slug??'');
-        $selected=null;
-        foreach ($official as $item) { if ($item['slug']===$clipSlug || (!$clipSlug && $selected===null)) { $selected=$item; if ($clipSlug) { break; } } }
-        if (!$selected && $clipSlug) { $selected=(new \app\services\LocalVideoLibrary())->find($clipSlug); }
-        if ($clipSlug && !$selected) { throw new \yii\web\NotFoundHttpException('影像不存在或尚未部署。'); }
-        if (!$selected && $library) { $selected=$library[0]; }
+        // 旧链接 /watch?clip=<央视网条目>：央视网不允许在其他网站内播放，直接跳到央视网页面
+        foreach ($official as $item) { if ($clipSlug!=='' && $item['slug']===$clipSlug) { return $this->redirect($item['embed_url']); } }
+        // 站内只播放本地影像：指定了就播放指定的，否则播放第一段
+        $selected=$clipSlug!=='' ? (new \app\services\LocalVideoLibrary())->find($clipSlug) : ($library[0] ?? null);
+        if ($clipSlug!=='' && !$selected) { throw new \yii\web\NotFoundHttpException('影像不存在或尚未部署。'); }
         return $this->render('/catalog/videos',['official'=>$official,'library'=>$library,'selected'=>$selected]);
     }
 
