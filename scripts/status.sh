@@ -51,6 +51,8 @@ else row "certificate" "none (HTTP only)"; fi
 echo "Backups"
 db="$(ls -t "$BK"/db-*.sql.gz 2>/dev/null | head -n1)"
 if [[ -n "$db" ]]; then h=$(age_h "$db"); row "nightly (server)" "$(basename "$db") $(du -h "$db" | cut -f1), ${h}h ago"; [[ $h -le 36 ]] || warn "newest local backup is ${h}h old"; else warn "no local backup found in $BK"; fi
+fil="$(ls -t "$BK"/files-*.tar.gz 2>/dev/null | head -n1)"   # rewritten only when the files change, so its age is no warning
+if [[ -n "$fil" ]]; then row "files archive" "$(basename "$fil") $(du -h "$fil" | cut -f1)"; else warn "no archive of the uploaded files in $BK"; fi
 vid="$(ls -t "$BK"/videos-*.tar.gz 2>/dev/null | head -n1)"; [[ -n "$vid" ]] && row "video shelf archive" "$(basename "$vid") $(du -h "$vid" | cut -f1)"
 row "backup disk use" "$(du -sh "$BK" 2>/dev/null | cut -f1)"
 if [[ -f /etc/worldcup-universe/offsite.conf ]]; then

@@ -41,12 +41,16 @@ $hasSodium = (& $PhpExe @PhpArgs -r "echo extension_loaded('sodium') ? 'yes' : '
 if ($hasSodium -ne 'yes') { Fail "PHP（$PhpExe）没有 sodium 扩展，无法解密。" '请在 php.ini 中启用 extension=sodium（XAMPP / 官方 PHP 都自带 php_sodium.dll）。' }
 
 Write-Host "==> 同步私有备份仓库 $Repo"
-$clone = Join-Path $Home2 'backup-repo'
+# Partial clone: only the newest listing is fetched, and further down only the files of the requested snapshot (the
+# repository's history is many GB). A full clone made by older versions in 'backup-repo' is not used any more.
+$clone = Join-Path $Home2 'backup-cache'
+$script:GitNet = [string[]]@()   # extra options (proxy) of the connection that worked
 New-Item -ItemType Directory -Force -Path $Home2 | Out-Null
 # Uses your own git settings first; if a configured proxy is not running, retries once without it for this command only.
 function Git-Sync([string[]]$noProxy) {
-  if (-not (Test-Path -LiteralPath (Join-Path $clone '.git'))) { & git @noProxy clone -q "https://github.com/$Repo.git" $clone }
-  else { & git @noProxy -C $clone pull -q --ff-only }
+  if (-not (Test-Path -LiteralPath (Join-Path $clone '.git'))) { & git @noProxy clone -q --depth 1 --filter=blob:none --no-checkout "https://github.com/$Repo.git" $clone | Out-Null }
+  else { & git @noProxy -C $clone fetch -q --depth 1 origin | Out-Null }
+  if ($LASTEXITCODE -eq 0) { $script:GitNet = $noProxy }
   return $LASTEXITCODE
 }
 if ((Git-Sync @()) -ne 0) {
@@ -67,29 +71,54 @@ if ((Git-Sync @()) -ne 0) {
   }
   if ($rc -ne 0) { Fail '无法从 GitHub 同步备份仓库。' '请检查网络/代理（可设置环境变量 WCU_GIT_PROXY=http://127.0.0.1:端口），并确认已用有权限的 GitHub 账号登录（例如 gh auth login），且仓库名正确。' }
 }
-if (-not $Snapshot) { $Snapshot = (Get-Content -LiteralPath (Join-Path $clone 'LATEST') -ErrorAction SilentlyContinue | Select-Object -First 1) }
-$snapDir = Join-Path $clone "snapshots\$Snapshot"
-if (-not $Snapshot -or -not (Test-Path -LiteralPath $snapDir)) {
-  $list = (Get-ChildItem -LiteralPath (Join-Path $clone 'snapshots') -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 10 -ExpandProperty Name) -join ', '
+function List-Sets([string]$folder) {   # names of the entries in snapshots/ or files/, oldest first
+  return @(& git -C $clone ls-tree --name-only origin/HEAD "$folder/" | ForEach-Object { ($_ -split '/')[-1] } | Where-Object { $_ -match '^\d{8}-\d{6}$' } | Sort-Object)
+}
+function Get-FromRepo([string]$path) {   # downloads just this path of the newest commit
+  $net = $script:GitNet
+  # Download first, check out afterwards: Git for Windows 2.53 cannot read objects fetched during the same checkout.
+  $missing = @{}; & git -C $clone rev-list --objects --missing=print origin/HEAD | Where-Object { $_.StartsWith('?') } | ForEach-Object { $missing[$_.Substring(1)] = 1 }
+  $want = @(& git -C $clone ls-tree -r origin/HEAD "$path/" | ForEach-Object { ($_ -split '\s+')[2] } | Where-Object { $missing.ContainsKey($_) })
+  if ($want.Count) { & git @net -C $clone -c fetch.negotiationAlgorithm=noop fetch -q --no-tags --filter=blob:none origin @want }
+  & git @net -C $clone checkout -q origin/HEAD -- $path
+  if ($LASTEXITCODE -ne 0) { Fail "无法从备份仓库下载 $path。" '请检查网络后重试。' }
+}
+$snaps = @(List-Sets 'snapshots')
+if (-not $Snapshot) { $Snapshot = $snaps | Select-Object -Last 1 }
+if (-not $Snapshot -or $snaps -notcontains $Snapshot) {
+  $list = ($snaps | Sort-Object -Descending | Select-Object -First 14) -join ', '
   Fail "仓库中没有快照 '$Snapshot'。" "可用的快照：$list"
 }
+Get-FromRepo "snapshots/$Snapshot"
+$snapDir = Join-Path $clone "snapshots\$Snapshot"
 $summary = Get-Content -LiteralPath (Join-Path $snapDir 'summary.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 Ok "快照 $Snapshot（$($summary.created)，应用版本 $($summary.app_commit)，$($summary.parts.Count) 个分卷）"
+
+# Snapshots hold the database only; the uploaded files are in the files set they name. Older ones contain everything.
+$bundles = @(@{ name = '数据库'; dir = $snapDir; summary = $summary })
+if ($summary.files_set) {
+  Write-Host "==> 下载对应的文件包 $($summary.files_set)（约 390 MB，已下载过的不会重复下载）"
+  if (@(List-Sets 'files') -notcontains $summary.files_set) { Fail "仓库中缺少文件包 $($summary.files_set)。" }
+  Get-FromRepo "files/$($summary.files_set)"
+  $filesDir = Join-Path $clone "files\$($summary.files_set)"
+  $bundles += @{ name = '文件'; dir = $filesDir; summary = (Get-Content -LiteralPath (Join-Path $filesDir 'summary.json') -Raw -Encoding UTF8 | ConvertFrom-Json) }
+}
 
 Write-Host '==> 解密（同时校验每一块数据都未被修改）'
 $dest = Join-Path $OutDir $Snapshot
 New-Item -ItemType Directory -Force -Path $dest | Out-Null
 $tar = Join-Path $dest 'snapshot.tar'
-$parts = @($summary.parts | ForEach-Object { Join-Path $snapDir $_ })
-& $PhpExe @PhpArgs (Join-Path $Root 'scripts\backup-crypt.php') decrypt $SecretKey $tar @parts
-if ($LASTEXITCODE -ne 0) { Fail '解密失败（见上方原因）。' }
-$fs = [IO.File]::OpenRead($tar); try { $sha = ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($fs))).Replace('-', '').ToLowerInvariant() } finally { $fs.Dispose() }
-if ($sha -ne $summary.plain_sha256) { Remove-Item -LiteralPath $tar; Fail '解密结果的 SHA-256 与 summary.json 不一致。' }
-Ok "解密完成，SHA-256 一致（$([math]::Round((Get-Item -LiteralPath $tar).Length / 1MB, 1)) MB）"
-
-& "$env:SystemRoot\System32\tar.exe" -xf $tar -C $dest
-if ($LASTEXITCODE -ne 0) { Fail 'tar 解包失败。' }
-Remove-Item -LiteralPath $tar
+foreach ($bundle in $bundles) {
+  $parts = @($bundle.summary.parts | ForEach-Object { Join-Path $bundle.dir $_ })
+  & $PhpExe @PhpArgs (Join-Path $Root 'scripts\backup-crypt.php') decrypt $SecretKey $tar @parts
+  if ($LASTEXITCODE -ne 0) { Fail '解密失败（见上方原因）。' }
+  $fs = [IO.File]::OpenRead($tar); try { $sha = ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($fs))).Replace('-', '').ToLowerInvariant() } finally { $fs.Dispose() }
+  if ($sha -ne $bundle.summary.plain_sha256) { Remove-Item -LiteralPath $tar; Fail '解密结果的 SHA-256 与 summary.json 不一致。' }
+  Ok "$($bundle.name)解密完成，SHA-256 一致（$([math]::Round((Get-Item -LiteralPath $tar).Length / 1MB, 1)) MB）"
+  & "$env:SystemRoot\System32\tar.exe" -xf $tar -C $dest
+  if ($LASTEXITCODE -ne 0) { Fail 'tar 解包失败。' }
+  Remove-Item -LiteralPath $tar
+}
 Copy-Item -LiteralPath (Join-Path $snapDir 'summary.json') -Destination $dest -Force
 Ok "已解包到 $dest"
 Get-ChildItem -LiteralPath $dest | ForEach-Object { Write-Host ("      {0,-36} {1,10:N0} KB" -f $_.Name, ($_.Length / 1KB)) }
